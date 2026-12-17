@@ -1,0 +1,266 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Railway CRS Finder</title>
+
+<style>
+    body {
+        font-family: Segoe UI, Arial, sans-serif;
+        background: #f0f4f8;
+        color: #172638;
+        margin: 0;
+        padding: 30px 15px;
+    }
+
+    .container {
+        max-width: 650px;
+        margin: 40px auto;
+        background: white;
+        padding: 30px;
+        border-radius: 15px;
+        box-shadow: 0 5px 25px #00000015;
+    }
+
+    h1 {
+        margin-top: 0;
+        color: #1264b0;
+    }
+
+    p {
+        color: #596779;
+    }
+
+    .search-box {
+        display: flex;
+        gap: 10px;
+    }
+
+    input {
+        flex: 1;
+        min-width: 0;
+        padding: 13px;
+        font-size: 16px;
+        border: 1px solid #aaa;
+        border-radius: 8px;
+    }
+
+    button {
+        padding: 13px 20px;
+        background: #1264b0;
+        color: white;
+        border: none;
+        border-radius: 8px;
+        font-size: 16px;
+        cursor: pointer;
+    }
+
+    button:hover {
+        background: #084c8c;
+    }
+
+    button:disabled {
+        opacity: 0.6;
+        cursor: wait;
+    }
+
+    #status {
+        margin-top: 20px;
+        font-size: 14px;
+        color: #596779;
+    }
+
+    #results {
+        margin-top: 15px;
+    }
+
+    .station {
+        border: 1px solid #dae2eb;
+        border-radius: 10px;
+        padding: 15px;
+        margin-bottom: 10px;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 10px;
+    }
+
+    .station-name {
+        font-weight: 600;
+    }
+
+    .crs {
+        background: #dcefff;
+        color: #07558e;
+        padding: 8px 12px;
+        border-radius: 7px;
+        font-family: Consolas, monospace;
+        font-weight: bold;
+        font-size: 18px;
+    }
+
+    #directLink {
+        margin-top: 12px;
+    }
+
+    @media (max-width: 450px) {
+        .search-box {
+            flex-direction: column;
+        }
+    }
+</style>
+</head>
+
+<body>
+
+<div class="container">
+
+    <h1>🚆 Railway CRS Finder</h1>
+
+    <p>Search for a railway station's three-letter CRS code. Uses the Huxley 2 API.</p>
+
+    <form id="searchForm">
+        <div class="search-box">
+
+            <input
+                type="search"
+                id="stationInput"
+                placeholder="Enter station name..."
+                required
+            >
+
+            <button type="submit" id="searchButton">
+                Search
+            </button>
+
+        </div>
+    </form>
+
+    <div id="status">
+        JavaScript has not started.
+    </div>
+
+    <div id="results"></div>
+
+    <div id="directLink"></div>
+
+    <noscript>
+        JavaScript is required for this page to work.
+    </noscript>
+
+</div>
+
+<script>
+const form = document.getElementById("searchForm");
+const input = document.getElementById("stationInput");
+const button = document.getElementById("searchButton");
+const statusBox = document.getElementById("status");
+const results = document.getElementById("results");
+const directLink = document.getElementById("directLink");
+
+statusBox.textContent = "Ready. Enter a station and click Search.";
+
+form.addEventListener("submit", async function(event) {
+
+    event.preventDefault();
+
+    const station = input.value.trim();
+
+    if (!station) {
+        statusBox.textContent = "Please enter a station.";
+        return;
+    }
+
+    results.replaceChildren();
+    directLink.replaceChildren();
+
+    statusBox.textContent = "Searching...";
+    button.disabled = true;
+
+    const url =
+        "https://national-rail-api.davwheat.dev/crs/" +
+        encodeURIComponent(station);
+
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 12000);
+
+    try {
+
+        const response = await fetch(url, {
+            signal: controller.signal
+        });
+
+        if (!response.ok) {
+            throw new Error("HTTP " + response.status);
+        }
+
+        const data = await response.json();
+
+        const stations = Array.isArray(data)
+            ? data
+            : data ? [data] : [];
+
+        const validStations = stations.filter(item =>
+            item &&
+            typeof item.stationName === "string" &&
+            typeof item.crsCode === "string"
+        );
+
+        if (validStations.length === 0) {
+            statusBox.textContent = "No matching stations found.";
+            return;
+        }
+
+        statusBox.textContent =
+            validStations.length + " station(s) found.";
+
+        validStations.forEach(item => {
+
+            const row = document.createElement("div");
+            row.className = "station";
+
+            const name = document.createElement("span");
+            name.className = "station-name";
+            name.textContent = item.stationName;
+
+            const code = document.createElement("span");
+            code.className = "crs";
+            code.textContent = item.crsCode;
+
+            row.appendChild(name);
+            row.appendChild(code);
+
+            results.appendChild(row);
+
+        });
+
+    } catch (error) {
+
+        if (error.name === "AbortError") {
+            statusBox.textContent = "The request timed out.";
+        } else {
+            statusBox.textContent =
+                "Unable to retrieve stations: " + error.message;
+        }
+
+        const link = document.createElement("a");
+        link.href = url;
+        link.target = "_blank";
+        link.rel = "noopener noreferrer";
+        link.textContent = "Open the API result directly";
+
+        directLink.appendChild(link);
+
+    } finally {
+
+        clearTimeout(timeout);
+        button.disabled = false;
+
+    }
+
+});
+</script>
+
+</body>
+</html>
